@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ScreenCopy editor</title>
+<style>
+:root{--brand:#3b5bdb;--ink:#1f2a44;--muted:#6b7590;--line:#e3e7f0;--z:1}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;font-family:Roboto,"Noto Sans",system-ui,-apple-system,sans-serif;background:#e9ecf3;color:var(--ink);overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%}
+header{display:flex;align-items:center;gap:2px;padding:calc(6px + env(safe-area-inset-top)) 6px 6px;background:#fff;border-bottom:1px solid var(--line);flex:none}
+header .title{flex:1;min-width:0;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+header .title small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+button{font:inherit;border:0;background:transparent;color:var(--ink);padding:6px 10px;border-radius:8px;font-size:14px;min-width:40px;min-height:40px;cursor:pointer}
+button:active{background:#e6eaf5}
+button:disabled{opacity:.3}
+button.primary{background:var(--brand);color:#fff}
+button.on{background:#e3e9ff;color:var(--brand)}
+#viewport{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
+#sizer{position:relative;margin:14px auto 40px}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0;background:#fff;box-shadow:0 2px 14px rgba(0,0,0,.2);overflow:hidden}
+#shot{position:absolute;left:0;top:0;user-select:none;-webkit-user-select:none;pointer-events:none}
+#patches,#layer{position:absolute;left:0;top:0;right:0;bottom:0}
+.patch{position:absolute}
+.el{position:absolute;touch-action:auto;cursor:pointer}
+.el.t{white-space:pre-wrap;overflow-wrap:break-word;word-break:break-word}
+.el.sel{touch-action:none;outline:calc(3px / var(--z)) solid var(--brand);outline-offset:calc(1px / var(--z));z-index:5;cursor:move}
+.outlines .el:not(.sel){outline:calc(1.2px / var(--z)) dashed rgba(59,91,219,.55)}
+.outlines .el.k-image:not(.sel){outline-color:rgba(230,140,0,.8)}
+.el .handle{position:absolute;right:calc(-16px / var(--z));bottom:calc(-16px / var(--z));width:calc(30px / var(--z));height:calc(30px / var(--z));border-radius:50%;background:var(--brand);border:calc(3px / var(--z)) solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);touch-action:none;display:none;cursor:nwse-resize}
+.el.sel .handle{display:block}
+.el .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:repeating-linear-gradient(45deg,#dfe3ec,#dfe3ec 10px,#eceff5 10px,#eceff5 20px);color:#6b7590;font-size:22px;overflow:hidden;text-align:center}
+footer{flex:none;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tools{display:flex;gap:2px;overflow-x:auto;padding:4px 6px;scrollbar-width:none}
+.tools::-webkit-scrollbar{display:none}
+.tools button{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;gap:1px;padding:4px 8px;min-width:54px}
+.tools button .i{font-size:19px;line-height:22px;font-weight:600}
+.tools .sep{flex:none;width:1px;background:var(--line);margin:6px 2px}
+.colors{display:none;align-items:center;gap:8px;padding:6px 10px 2px;overflow-x:auto;scrollbar-width:none}
+.colors.show{display:flex}
+.colors .seg{display:flex;background:#eef1f8;border-radius:8px;flex:none}
+.colors .seg button{min-height:30px;min-width:0;padding:4px 10px;font-size:12px}
+.sw{width:28px;height:28px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #c5cbd9;flex:none;padding:0;min-width:0;min-height:0}
+.sw.none{background:linear-gradient(135deg,#fff 45%,#e03131 45%,#e03131 55%,#fff 55%)}
+.sw input{opacity:0;width:100%;height:100%;padding:0;border:0}
+.sw.custom{background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);position:relative;overflow:hidden}
+#banner{display:none;background:#fff4e5;color:#8a5300;font-size:13px;padding:8px 12px;border-bottom:1px solid #f5d9a8}
+#banner.show{display:flex;gap:8px;align-items:center}
+#banner span{flex:1}
+#sheet{position:fixed;left:0;right:0;bottom:0;background:#fff;box-shadow:0 -4px 20px rgba(0,0,0,.2);border-radius:14px 14px 0 0;padding:10px 12px 12px;display:none;z-index:20}
+#sheet.show{display:block}
+#sheet .row{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+#sheet .row b{flex:1;font-size:14px}
+#sheet textarea{width:100%;min-height:90px;max-height:40vh;font:16px/1.4 Roboto,system-ui,sans-serif;border:1px solid #cfd5e3;border-radius:10px;padding:10px;resize:vertical;color:var(--ink)}
+#menu{position:fixed;right:8px;top:52px;background:#fff;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.22);display:none;z-index:30;overflow:hidden;min-width:230px}
+#menu.show{display:block}
+#menu button{display:block;width:100%;text-align:left;border-radius:0;padding:12px 16px}
+#menu button small{display:block;color:var(--muted);font-size:12px}
+#toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:rgba(31,42,68,.92);color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:40;white-space:nowrap}
+#toast.show{opacity:1}
+#empty{display:none;padding:40px 24px;text-align:center;color:var(--muted)}
+#hiddenFile{display:none}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button id="bBack" title="Close">←</button>
+    <div class="title"><span id="tName">Editable copy</span><small id="tSub"></small></div>
+    <button id="bUndo" title="Undo">↶</button>
+    <button id="bRedo" title="Redo">↷</button>
+    <button id="bExport" class="primary">Export</button>
+  </header>
+  <div id="banner"><span id="bannerText"></span><button id="bannerX">✕</button></div>
+  <div id="viewport">
+    <div id="sizer">
+      <div id="stage">
+        <img id="shot" alt="">
+        <div id="patches"></div>
+        <div id="layer"></div>
+      </div>
+    </div>
+    <div id="empty">Nothing to show.</div>
+  </div>
+  <footer>
+    <div class="colors" id="colors"></div>
+    <div class="tools" id="tools"></div>
+  </footer>
+</div>
+
+<div id="sheet">
+  <div class="row"><b>Edit text</b><button id="sheetDone" class="primary">Done</button></div>
+  <textarea id="sheetText" spellcheck="false"></textarea>
+</div>
+
+<div id="menu">
+  <button data-x="png">Save as picture<small>PNG of the edited screen</small></button>
+  <button data-x="html">Save as web page<small>HTML you can open and keep editing</small></button>
+  <button data-x="text">Copy all text<small>Every piece of text on the screen</small></button>
+  <button data-x="reset">Reset all edits<small>Back to the original copy</small></button>
+</div>
+<div id="toast"></div>
+<input type="file" id="hiddenFile" accept="image/*">
+
+<script>
+(function(){
+"use strict";
+const $ = s => document.querySelector(s);
+const hasBridge = typeof window.Android !== "undefined";
+const FONT = 'Roboto,"Noto Sans",system-ui,-apple-system,sans-serif';
+const SWATCHES = ["#000000","#ffffff","#1f2a44","#6b7590","#e03131","#f08c00","#2f9e44","#1971c2","#7048e8","#e64980"];
+
+let cap = null, shotData = "", shotSrc = "", shotImg = null;
+let W = 0, H = 0, K = 1, z = 1, pix = null;
+let S = { elements: [], showShot: true, outlines: true };
+let selId = null, colorTarget = "color";
+let hist = [], fut = [], saveTimer = null, dragEndedAt = 0, nextId = 1;
+const imgCache = {};
+
+const stage = $("#stage"), layer = $("#layer"), patches = $("#patches"), shotEl = $("#shot");
+const viewport = $("#viewport"), sizer = $("#sizer");
+
+// ---------------------------------------------------------------- helpers
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const get = id => S.elements.find(e => e.id === id);
+const hex = c => "#" + c.map(v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0")).join("");
+const rgb = h => { h = h.replace("#", ""); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16)); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const snap = () => JSON.stringify(S.elements);
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove("show"), 2200); }
+function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
+
+// ---------------------------------------------------------------- boot
+async function boot() {
+  let capStr = "", editsStr = "";
+  try {
+    if (hasBridge) {
+      capStr = Android.getCapture(); editsStr = Android.getEdits(); shotData = Android.getScreenshot();
+    } else if (window.DEMO_CAPTURE) {
+      capStr = JSON.stringify(DEMO_CAPTURE.capture); shotData = DEMO_CAPTURE.shot || "";
+      try { editsStr = localStorage.getItem("screencopy-demo") || ""; } catch (e) {}
+    }
+  } catch (e) {}
+  if (!capStr) { $("#empty").style.display = "block"; sizer.style.display = "none"; return; }
+  cap = JSON.parse(capStr);
+
+  if (shotData) {
+    try {
+      const blob = await (await fetch(shotData)).blob();
+      shotSrc = URL.createObjectURL(blob);
+    } catch (e) { shotSrc = shotData; }
+    shotImg = await loadImg(shotSrc).catch(() => null);
+  }
+  if (shotImg) { W = shotImg.naturalWidth; H = shotImg.naturalHeight; K = W / cap.width; }
+  else { W = cap.width; H = cap.height; K = 1; }
+
+  if (shotImg) {
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(shotImg, 0, 0);
+    try { pix = g.getImageData(0, 0, W, H).data; } catch (e) { pix = null; }
+    shotEl.src = shotSrc; shotEl.style.width = W + "px"; shotEl.style.height = H + "px";
+  }
+
+  let edits = null;
+  try { edits = editsStr ? JSON.parse(editsStr) : null; } catch (e) {}
+  if (edits && Array.isArray(edits.elements)) {
+    S = Object.assign(S, edits);
+  } else {
+    S.elements = fromCapture();
+    S.showShot = !!shotImg;
+  }
+  if (!shotImg) S.showShot = false;
+  nextId = S.elements.reduce((m, e) => Math.max(m, parseInt(String(e.id).replace(/\D/g, "")) || 0), 0) + 1;
+
+  $("#tName").textContent = cap.appName || cap.package || "Editable copy";
+  const n = S.elements.filter(e => e.orig).length;
+  $("#tSub").textContent = (cap.time ? new Date(cap.time).toLocaleString() + " · " : "") + n + " elements found";
+  if (cap.screenshotError) { $("#bannerText").textContent = cap.screenshotError; $("#banner").classList.add("show"); }
+  if (!hasBridge) $("#bBack").style.visibility = "hidden";
+  if (!hasBridge && window.DEMO_CAPTURE) { $("#bannerText").textContent = "Demo with a made-up screen. In the app, the ⧉ button fills this with the real screen you were looking at."; $("#banner").classList.add("show"); }
+
+  stage.style.width = W + "px"; stage.style.height = H + "px";
+  fit();
+  render();
+  window.addEventListener("resize", () => { fit(); });
+}
+
+// ---------------------------------------------------------------- build elements from the captured structure
+function fromCapture() {
+  const area = e => e.w * e.h;
+  const inside = (a, b) => b.x >= a.x - 1 && b.y >= a.y - 1 && b.x + b.w <= a.x + a.w + 1 && b.y + b.h <= a.y + a.h + 1;
+  let raw = (cap.elements || []).map(e => Object.assign({}, e, {
+    x: Math.round(e.x * K), y: Math.round(e.y * K), w: Math.round(e.w * K), h: Math.round(e.h * K)
+  }));
+  raw = raw.filter(e => e.w >= 3 && e.h >= 3);
+  raw = raw.filter(e => !(e.kind === "image" && area(e) > 0.45 * W * H));
+  raw = raw.filter(e => !(e.kind === "image" && area(e) < 64));
+  const texts = raw.filter(e => e.kind !== "image" && e.text);
+  // A container that repeats its child's text (e.g. a button and its label): keep the child.
+  raw = raw.filter(a => {
+    if (a.kind === "image" || !a.text) return true;
+    return !texts.some(b => b !== a && area(b) < area(a) && inside(a, b) && a.text.includes(b.text));
+  });
+  const seen = new Set();
+  raw = raw.filter(e => { const k = [e.kind, e.x, e.y, e.w, e.h, e.text || ""].join("|"); if (seen.has(k)) return false; seen.add(k); return true; });
+  raw.sort((a, b) => area(b) - area(a));
+  return raw.map((e, i) => makeEl(e, i));
+}
+
+function makeEl(e, i) {
+  const o = { x: e.x, y: e.y, w: e.w, h: e.h };
+  const el = { id: "e" + i, kind: e.kind === "image" ? "image" : "text", x: o.x, y: o.y, w: o.w, h: o.h, orig: o,
+    mod: false, deleted: false, cover: true, info: { cls: e.cls || "", desc: e.desc || "", input: e.kind === "input" } };
+  if (el.kind === "text") {
+    const text = e.text || e.hint || "";
+    const a = analyzeText(o, text);
+    Object.assign(el, a, { text: text, origText: text, italic: false, fillOn: true });
+    el.a0 = Object.assign({}, a);
+  } else {
+    el.bg = el.patchBg = pix ? hex(borderColor(o)) : "#ffffff";
+    el.a0 = { bg: el.bg, patchBg: el.patchBg };
+  }
+  return el;
+}
+
+function px(x, y) { const i = (y * W + x) * 4; return [pix[i], pix[i + 1], pix[i + 2]]; }
+
+function borderColor(r) {
+  const x0 = clamp(Math.round(r.x), 0, W - 1), y0 = clamp(Math.round(r.y), 0, H - 1);
+  const x1 = clamp(Math.round(r.x + r.w) - 1, 0, W - 1), y1 = clamp(Math.round(r.y + r.h) - 1, 0, H - 1);
+  const buckets = new Map();
+  const add = (x, y) => {
+    const c = px(x, y); const k = (c[0] >> 4) << 8 | (c[1] >> 4) << 4 | (c[2] >> 4);
+    const b = buckets.get(k) || { n: 0, s: [0, 0, 0] }; b.n++; b.s[0] += c[0]; b.s[1] += c[1]; b.s[2] += c[2]; buckets.set(k, b);
+  };
+  const stepX = Math.max(1, Math.floor((x1 - x0) / 80)), stepY = Math.max(1, Math.floor((y1 - y0) / 80));
+  for (let x = x0; x <= x1; x += stepX) { add(x, y0); add(x, y1); }
+  for (let y = y0; y <= y1; y += stepY) { add(x0, y); add(x1, y); }
+  let best = null; buckets.forEach(b => { if (!best || b.n > best.n) best = b; });
+  return best ? best.s.map(v => v / best.n) : [255, 255, 255];
+}
+
+// Work out font size, colour, alignment and position of the text from the screenshot pixels.
+function analyzeText(r, text) {
+  const nLines = Math.max(1, text.split("\n").length);
+  const fs0 = clamp(r.h / nLines * 0.55, 8, 400);
+  const def = { fontSize: Math.round(fs0), lineHeight: Math.round(fs0 * 1.25), color: "#111111", bg: "#ffffff", patchBg: "#ffffff",
+    align: "left", padL: 0, padR: 0, padT: Math.max(0, Math.round((r.h - fs0 * 1.25 * nLines) / 2)), bold: false };
+  if (!pix) return def;
+  const x0 = clamp(Math.round(r.x), 0, W - 1), y0 = clamp(Math.round(r.y), 0, H - 1);
+  const x1 = clamp(Math.round(r.x + r.w), 1, W), y1 = clamp(Math.round(r.y + r.h), 1, H);
+  const w = x1 - x0, h = y1 - y0;
+  if (w < 3 || h < 3) return def;
+  const bg = borderColor(r);
+  const bgHex = hex(bg);
+  def.bg = def.patchBg = bgHex;
+  // pass 1: max distance from background
+  const D = new Uint16Array(w * h); let maxD = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = ((y0 + y) * W + x0 + x) * 4;
+    const d = Math.abs(pix[i] - bg[0]) + Math.abs(pix[i + 1] - bg[1]) + Math.abs(pix[i + 2] - bg[2]);
+    D[y * w + x] = d; if (d > maxD) maxD = d;
+  }
+  if (maxD < 40) return def;
+  const T = Math.max(45, maxD * 0.42);
+  const rows = new Int32Array(h), cols = new Int32Array(w);
+  let cs = [0, 0, 0], cn = 0, inkN = 0, segN = 0;
+  for (let y = 0; y < h; y++) {
+    let inSeg = false;
+    for (let x = 0; x < w; x++) {
+      const d = D[y * w + x];
+      if (d > T) {
+        rows[y]++; cols[x]++; inkN++;
+        if (!inSeg) { segN++; inSeg = true; }
+        if (d >= maxD * 0.8) { const i = ((y0 + y) * W + x0 + x) * 4; cs[0] += pix[i]; cs[1] += pix[i + 1]; cs[2] += pix[i + 2]; cn++; }
+      } else inSeg = false;
+    }
+  }
+  // rows of ink -> lines
+  let runs = [], start = -1;
+  for (let y = 0; y <= h; y++) {
+    const ink = y < h && rows[y] > 0;
+    if (ink && start < 0) start = y;
+    if (!ink && start >= 0) { runs.push([start, y]); start = -1; }
+  }
+  const merged = [];
+  for (const rn of runs) {
+    const p = merged[merged.length - 1];
+    if (p && rn[0] - p[1] <= Math.max(2, (p[1] - p[0]) * 0.22)) p[1] = rn[1]; else merged.push(rn.slice());
+  }
+  runs = merged.filter(rn => rn[1] - rn[0] >= 3);
+  if (!runs.length) return def;
+
+  const latin = !/[^\u0000-ɏ -⁯₠-⃏]/.test(text);
+  const hasAsc = /[A-Z0-9bdfhklt'"!?()\[\]{}\/|\\@#$%&ijÀ-ɏ]/.test(text);
+  const hasDesc = /[gjpqyQ,;()\[\]{}|]/.test(text);
+  const topK = latin ? (hasAsc ? 0.73 : 0.53) : 0.78;
+  const ratio = latin ? topK + (hasDesc ? 0.21 : 0) : 0.98;
+  const maxRun = Math.max(...runs.map(rn => rn[1] - rn[0]));
+  let fs = clamp(maxRun / ratio, 6, Math.max(8, h * 1.3));
+  let lh = runs.length > 1 ? (runs[runs.length - 1][0] - runs[0][0]) / (runs.length - 1) : fs * 1.17;
+  if (lh < fs * 0.95) lh = fs * 1.17;
+  // baseline of the first line -> padding-top (CSS puts the baseline at lh/2 + 0.345em for Roboto metrics)
+  const baseline = runs[0][0] + topK * fs;
+  const padT = baseline - (lh / 2 + 0.345 * fs);
+
+  let L = 0; while (L < w && cols[L] === 0) L++;
+  let R = 0; while (R < w && cols[w - 1 - R] === 0) R++;
+  let align = "left", padL = L, padR = 0;
+  if (L > 8 && Math.abs(L - R) <= Math.max(4, w * 0.04)) { align = "center"; padL = 0; padR = 0; }
+  else if (L > w * 0.3 && R < L * 0.35) { align = "right"; padL = 0; padR = R; }
+  const stroke = segN ? inkN / segN : 0;
+  const bold = stroke / fs > 0.16;
+  const color = cn ? hex(cs.map(v => v / cn)) : "#111111";
+  return { fontSize: Math.round(fs * 10) / 10, lineHeight: Math.round(lh * 10) / 10, color, bg: bgHex, patchBg: bgHex,
+    align, padL: Math.round(padL), padR: Math.round(padR), padT: Math.round(padT), bold };
+}
+
+// ---------------------------------------------------------------- view / zoom
+function fit() {
+  const avail = viewport.clientWidth - 24;
+  z = clamp(avail / W, 0.05, 4);
+  applyZoom();
+}
+function applyZoom() {
+  stage.style.transform = "scale(" + z + ")";
+  stage.style.setProperty("--z", z);
+  sizer.style.width = Math.round(W * z) + "px";
+  sizer.style.height = Math.round(H * z) + "px";
+}
+function zoomBy(f) {
+  const cx = viewport.scrollLeft + viewport.clientWidth / 2, cy = viewport.scrollTop + viewport.clientHeight / 2;
+  const old = z; z = clamp(z * f, 0.1, 4); applyZoom();
+  viewport.scrollLeft = cx * z / old - viewport.clientWidth / 2; viewport.scrollTop = cy * z / old - viewport.clientHeight / 2;
+}
+
+// ---------------------------------------------------------------- rendering
+function live(el) { return el.mod || !S.showShot; }
+
+function patchNode(el) {
+  const p = document.createElement("div");
+  p.className = "patch"; p.dataset.for = el.id;
+  Object.assign(p.style, { left: el.orig.x + "px", top: el.orig.y + "px", width: el.orig.w + "px", height: el.orig.h + "px", background: el.patchBg || el.bg || "#fff" });
+  return p;
+}
+function needsPatch(el) { return S.showShot && el.mod && el.orig && el.cover; }
+
+function render() {
+  shotEl.style.display = S.showShot && shotImg ? "block" : "none";
+  stage.classList.toggle("outlines", !!S.outlines);
+  patches.innerHTML = ""; layer.innerHTML = "";
+  const pf = document.createDocumentFragment(), lf = document.createDocumentFragment();
+  for (const el of S.elements) if (needsPatch(el)) pf.appendChild(patchNode(el));
+  for (const el of S.elements) {
+    if (el.deleted) continue;
+    const d = document.createElement("div"); d.dataset.id = el.id;
+    paint(d, el); lf.appendChild(d);
+  }
+  patches.appendChild(pf); layer.appendChild(lf);
+  updateUI();
+}
+
+function place(d, el) {
+  d.style.left = el.x + "px"; d.style.top = el.y + "px"; d.style.width = el.w + "px"; d.style.height = el.h + "px";
+}
+
+function paint(d, el) {
+  d.className = "el k-" + el.kind + (el.kind === "text" ? " t" : "") + (selId === el.id ? " sel" : "");
+  d.removeAttribute("style"); place(d, el); d.innerHTML = "";
+  if (live(el)) {
+    if (el.kind === "text") {
+      Object.assign(d.style, {
+        fontFamily: FONT, fontSize: el.fontSize + "px", lineHeight: el.lineHeight + "px", color: el.color,
+        fontWeight: el.bold ? "700" : "400", fontStyle: el.italic ? "italic" : "normal", textAlign: el.align,
+        padding: Math.max(0, el.padT) + "px " + (el.padR || 0) + "px 0 " + (el.padL || 0) + "px",
+        background: el.fillOn ? el.bg : "transparent"
+      });
+      if (el.padT < 0) d.style.marginTop = "0";
+      const span = document.createElement("span"); span.textContent = el.text;
+      if (el.padT < 0) { span.style.position = "relative"; span.style.top = el.padT + "px"; }
+      d.appendChild(span);
+    } else if (el.kind === "image") {
+      if (el.src) {
+        Object.assign(d.style, { backgroundImage: "url(" + el.src + ")", backgroundSize: "cover", backgroundPosition: "center" });
+      } else if (shotImg) {
+        const o = el.srcRect || el.orig, sx = el.w / o.w, sy = el.h / o.h;
+        Object.assign(d.style, { backgroundImage: "url(" + shotSrc + ")", backgroundRepeat: "no-repeat",
+          backgroundSize: (W * sx) + "px " + (H * sy) + "px", backgroundPosition: (-o.x * sx) + "px " + (-o.y * sy) + "px" });
+      } else {
+        const ph = document.createElement("div"); ph.className = "ph"; ph.textContent = el.info && el.info.desc ? "🖼 " + el.info.desc : "🖼";
+        d.appendChild(ph);
+      }
+    } else if (el.kind === "box") {
+      d.style.background = el.bg; d.style.borderRadius = (el.radius || 0) + "px";
+    }
+  }
+  if (selId === el.id) { const h = document.createElement("div"); h.className = "handle"; d.appendChild(h); }
+}
+
+function nodeOf(id) { return layer.querySelector('.el[data-id="' + id + '"]'); }
+
+function markMod(el) {
+  if (el.mod) return;
+  el.mod = true;
+  if (needsPatch(el)) patches.appendChild(patchNode(el));
+}
+
+// ---------------------------------------------------------------- history & saving
+function pushHist(before) { if (before === snap()) return; hist.push(before); if (hist.length > 60) hist.shift(); fut = []; updateUI(); }
+function change(fn) { const b = snap(); fn(); pushHist(b); render(); save(); }
+function undo() { if (!hist.length) return; fut.push(snap()); S.elements = JSON.parse(hist.pop()); if (selId && !get(selId)) selId = null; render(); save(); }
+function redo() { if (!fut.length) return; hist.push(snap()); S.elements = JSON.parse(fut.pop()); if (selId && !get(selId)) selId = null; render(); save(); }
+function doSave() {
+  const data = JSON.stringify({ elements: S.elements, showShot: S.showShot, outlines: S.outlines });
+  if (hasBridge) Android.save(data); else { try { localStorage.setItem("screencopy-demo", data); } catch (e) {} }
+}
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(doSave, 500); }
+window.flushSave = () => { clearTimeout(saveTimer); doSave(); return true; };
+
+// ---------------------------------------------------------------- selection & gestures
+function select(id) {
+  if (selId === id) return;
+  const prev = selId; selId = id;
+  [prev, id].forEach(x => { if (!x) return; const n = nodeOf(x), el = get(x); if (n && el) paint(n, el); });
+  updateUI();
+}
+
+layer.addEventListener("click", e => {
+  if (Date.now() - dragEndedAt < 300) return;
+  const n = e.target.closest(".el"); if (!n) return;
+  const id = n.dataset.id;
+  if (selId === id) { const el = get(id); if (el && el.kind === "text") openSheet(); }
+  else select(id);
+});
+viewport.addEventListener("click", e => { if (!e.target.closest(".el")) select(null); });
+
+layer.addEventListener("pointerdown", e => {
+  const n = e.target.closest(".el"); if (!n || n.dataset.id !== selId) return;
+  const el = get(selId); if (!el) return;
+  const resize = e.target.classList.contains("handle");
+  e.preventDefault();
+  try { n.setPointerCapture(e.pointerId); } catch (err) {}
+  const sx = e.clientX, sy = e.clientY, ox = el.x, oy = el.y, ow = el.w, oh = el.h;
+  const before = snap(); let moved = false;
+  const mv = ev => {
+    const dx = (ev.clientX - sx) / z, dy = (ev.clientY - sy) / z;
+    if (!moved) { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return; moved = true; if (!el.mod) { markMod(el); paint(n, el); } }
+    if (resize) { el.w = Math.max(8, Math.round(ow + dx)); el.h = Math.max(8, Math.round(oh + dy)); if (el.kind === "image") paint(n, el); else place(n, el); }
+    else { el.x = Math.round(ox + dx); el.y = Math.round(oy + dy); place(n, el); }
+  };
+  const up = () => {
+    n.removeEventListener("pointermove", mv); n.removeEventListener("pointerup", up); n.removeEventListener("pointercancel", up);
+    if (moved) { dragEndedAt = Date.now(); pushHist(before); save(); }
+  };
+  n.addEventListener("pointermove", mv); n.addEventListener("pointerup", up); n.addEventListener("pointercancel", up);
+});
+
+// ---------------------------------------------------------------- text sheet
+let sheetBefore = null;
+function openSheet() {
+  const el = get(selId); if (!el || el.kind !== "text") return;
+  sheetBefore = snap();
+  const ta = $("#sheetText"); ta.value = el.text;
+  $("#sheet").classList.add("show");
+  setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 50);
+}
+function closeSheet() {
+  $("#sheet").classList.remove("show"); $("#sheetText").blur();
+  if (sheetBefore !== null) { pushHist(sheetBefore); sheetBefore = null; save(); }
+  const n = selId && nodeOf(selId); if (n) setTimeout(() => n.scrollIntoView({ block: "nearest", inline: "nearest" }), 120);
+}
+$("#sheetText").addEventListener("input", e => {
+  const el = get(selId); if (!el) return;
+  el.text = e.target.value; markMod(el);
+  const n = nodeOf(el.id); if (n) paint(n, el);
+});
+$("#sheetDone").addEventListener("click", closeSheet);
+
+// ---------------------------------------------------------------- toolbar
+function btn(icon, label, fn, opts) {
+  opts = opts || {};
+  const b = document.createElement("button");
+  b.innerHTML = '<span class="i">' + icon + "</span>" + esc(label);
+  if (opts.on) b.classList.add("on");
+  if (opts.disabled) b.disabled = true;
+  b.addEventListener("click", ev => { ev.stopPropagation(); fn(); });
+  return b;
+}
+function sep() { const s = document.createElement("div"); s.className = "sep"; return s; }
+
+function updateUI() {
+  $("#bUndo").disabled = !hist.length; $("#bRedo").disabled = !fut.length;
+  const tools = $("#tools"); tools.innerHTML = "";
+  const colors = $("#colors"); colors.innerHTML = ""; colors.classList.remove("show");
+  const el = selId && get(selId);
+  if (!el) {
+    tools.append(
+      btn("T+", "Text", addText), btn("▭", "Box", addBox), btn("🖼", "Picture", () => pickImage(null)), sep(),
+      btn("⬚", "Outlines", () => { S.outlines = !S.outlines; render(); save(); }, { on: S.outlines }),
+      btn("▣", "Screenshot", () => { S.showShot = !S.showShot; render(); save(); }, { on: S.showShot, disabled: !shotImg }), sep(),
+      btn("−", "Zoom out", () => zoomBy(1 / 1.25)), btn("⤢", "Fit", fit), btn("+", "Zoom in", () => zoomBy(1.25))
+    );
+    return;
+  }
+  const ch = fn => () => change(() => { markMod(el); fn(); });
+  tools.append(btn("✓", "Done", () => select(null)), sep());
+  if (el.kind === "text") {
+    tools.append(
+      btn("✎", "Edit", openSheet),
+      btn("A−", Math.round(el.fontSize) + "px", ch(() => { const f = Math.max(4, el.fontSize / 1.1); el.lineHeight *= f / el.fontSize; el.fontSize = Math.round(f * 10) / 10; })),
+      btn("A+", "Bigger", ch(() => { const f = el.fontSize * 1.1; el.lineHeight *= f / el.fontSize; el.fontSize = Math.round(f * 10) / 10; })),
+      btn("B", "Bold", ch(() => { el.bold = !el.bold; }), { on: el.bold }),
+      btn("<i>I</i>", "Italic", ch(() => { el.italic = !el.italic; }), { on: el.italic }),
+      btn({ left: "⇤", center: "↔", right: "⇥" }[el.align] || "⇤", "Align", ch(() => {
+        const order = ["left", "center", "right"]; el.align = order[(order.indexOf(el.align) + 1) % 3];
+        if (el.align !== "left") el.padL = 0; if (el.align !== "right") el.padR = 0;
+      })),
+      btn("◧", "Fill", ch(() => { el.fillOn = !el.fillOn; }), { on: el.fillOn })
+    );
+  }
+  if (el.kind === "image") tools.append(btn("⇄", "Replace", () => pickImage(el)));
+  if (el.kind === "box") tools.append(btn("◜", "Round", ch(() => { el.radius = ((el.radius || 0) + Math.round(el.h / 8)) % Math.round(el.h / 2 + 1); })));
+  tools.append(
+    btn("⧉", "Copy", () => change(() => { const c = JSON.parse(JSON.stringify(el)); c.id = "n" + nextId++; c.orig = null; c.mod = true; c.x += 24; c.y += 24; if (c.kind === "image" && !c.src) c.srcRect = el.srcRect || el.orig; S.elements.push(c); selId = c.id; })),
+    btn("⬆", "Front", () => change(() => { S.elements = S.elements.filter(e => e !== el); S.elements.push(el); })),
+    btn("↺", "Reset", () => change(() => resetEl(el)), { disabled: !el.orig || !el.mod }),
+    btn("🗑", "Delete", () => change(() => { if (el.orig) { el.deleted = true; el.mod = true; } else S.elements = S.elements.filter(e => e !== el); selId = null; }))
+  );
+  if (el.kind === "text" || el.kind === "box") buildColors(el);
+}
+
+function buildColors(el) {
+  const colors = $("#colors"); colors.classList.add("show");
+  const seg = document.createElement("div"); seg.className = "seg";
+  const targets = el.kind === "text" ? [["color", "Text"], ["bg", "Fill"]] : [["bg", "Fill"]];
+  if (el.kind !== "text") colorTarget = "bg";
+  targets.forEach(([k, label]) => {
+    const b = document.createElement("button"); b.textContent = label; if (colorTarget === k) b.classList.add("on");
+    b.addEventListener("click", ev => { ev.stopPropagation(); colorTarget = k; updateUI(); }); seg.appendChild(b);
+  });
+  colors.appendChild(seg);
+  const set = c => change(() => { markMod(el); if (colorTarget === "bg") { el.bg = c; el.fillOn = true; } else el.color = c; });
+  const orig = el.a0 ? [el.a0.color, el.a0.bg].filter(Boolean) : [];
+  [...new Set(orig.concat(SWATCHES))].forEach(c => {
+    const s = document.createElement("button"); s.className = "sw"; s.style.background = c; s.title = c;
+    s.addEventListener("click", ev => { ev.stopPropagation(); set(c); }); colors.appendChild(s);
+  });
+  const cu = document.createElement("label"); cu.className = "sw custom"; cu.title = "Custom colour";
+  const inp = document.createElement("input"); inp.type = "color"; inp.value = (colorTarget === "bg" ? el.bg : el.color) || "#000000";
+  inp.addEventListener("change", () => set(inp.value)); cu.appendChild(inp); colors.appendChild(cu);
+}
+
+function resetEl(el) {
+  if (!el.orig) return;
+  Object.assign(el, el.a0 || {}, { x: el.orig.x, y: el.orig.y, w: el.orig.w, h: el.orig.h, mod: false, deleted: false });
+  if (el.kind === "text") { el.text = el.origText; el.italic = false; el.fillOn = true; }
+  delete el.src;
+}
+
+function visibleCenter() {
+  return { x: (viewport.scrollLeft + viewport.clientWidth / 2 - sizer.offsetLeft) / z, y: (viewport.scrollTop + viewport.clientHeight / 2 - sizer.offsetTop) / z };
+}
+function addText() {
+  const c = visibleCenter(); const fs = Math.round(16 * (cap.density || 2.6) * K);
+  const w = Math.round(W * 0.6), h = Math.round(fs * 1.6);
+  change(() => {
+    const el = { id: "n" + nextId++, kind: "text", x: Math.round(c.x - w / 2), y: Math.round(c.y - h / 2), w, h, orig: null, mod: true, deleted: false,
+      text: "New text", fontSize: fs, lineHeight: Math.round(fs * 1.25), color: "#111111", bg: "#ffffff", fillOn: false, bold: false, italic: false,
+      align: "left", padL: 0, padR: 0, padT: Math.round((h - fs * 1.25) / 2), info: {} };
+    S.elements.push(el); selId = el.id;
+  });
+  openSheet();
+}
+function addBox() {
+  const c = visibleCenter(), w = Math.round(W * 0.4), h = Math.round(W * 0.2);
+  change(() => {
+    const el = { id: "n" + nextId++, kind: "box", x: Math.round(c.x - w / 2), y: Math.round(c.y - h / 2), w, h, orig: null, mod: true, deleted: false, bg: "#ffffff", radius: 0, info: {} };
+    S.elements.push(el); selId = el.id;
+  });
+}
+let pickTarget = null;
+function pickImage(el) { pickTarget = el ? el.id : null; const f = $("#hiddenFile"); f.value = ""; f.click(); }
+$("#hiddenFile").addEventListener("change", e => {
+  const file = e.target.files && e.target.files[0]; if (!file) return;
+  const rd = new FileReader();
+  rd.onload = async () => {
+    try {
+      const img = await loadImg(rd.result);
+      const max = 1280, sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const src = c.toDataURL("image/jpeg", 0.88);
+      const tgt = pickTarget && get(pickTarget);
+      change(() => {
+        if (tgt) { markMod(tgt); tgt.src = src; }
+        else {
+          const ctr = visibleCenter(), w = Math.round(W * 0.5), h = Math.round(w * c.height / c.width);
+          const el = { id: "n" + nextId++, kind: "image", x: Math.round(ctr.x - w / 2), y: Math.round(ctr.y - h / 2), w, h, orig: null, mod: true, deleted: false, src, info: {} };
+          S.elements.push(el); selId = el.id;
+        }
+      });
+    } catch (err) { toast("Couldn't open that picture"); }
+  };
+  rd.readAsDataURL(file);
+});
+
+// ---------------------------------------------------------------- export
+function wrapLines(g, text, maxW) {
+  const out = [];
+  String(text).split("\n").forEach(par => {
+    if (maxW <= 0) { out.push(par); return; }
+    const words = par.split(/(\s+)/); let line = "";
+    for (const wd of words) {
+      const test = line + wd;
+      if (g.measureText(test).width <= maxW || !line) {
+        if (g.measureText(test).width > maxW && !/\s/.test(wd)) {
+          // a single very long word: break by characters
+          let chunk = line;
+          for (const chr of wd) { if (g.measureText(chunk + chr).width > maxW && chunk) { out.push(chunk); chunk = chr; } else chunk += chr; }
+          line = chunk;
+        } else line = test;
+      } else { out.push(line.replace(/\s+$/, "")); line = wd.replace(/^\s+/, ""); }
+    }
+    out.push(line);
+  });
+  return out;
+}
+function roundRect(g, x, y, w, h, r) {
+  r = Math.min(r || 0, w / 2, h / 2);
+  g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+  g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h); g.lineTo(x + r, y + h);
+  g.quadraticCurveTo(x, y + h, x, y + h - r); g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+}
+async function renderCanvas() {
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H);
+  if (S.showShot && shotImg) g.drawImage(shotImg, 0, 0);
+  for (const el of S.elements) if (needsPatch(el)) { g.fillStyle = el.patchBg || el.bg || "#fff"; g.fillRect(el.orig.x, el.orig.y, el.orig.w, el.orig.h); }
+  for (const el of S.elements) {
+    if (el.deleted || !live(el)) continue;
+    if (el.kind === "text") {
+      if (el.fillOn) { g.fillStyle = el.bg; g.fillRect(el.x, el.y, el.w, el.h); }
+      g.font = (el.italic ? "italic " : "") + (el.bold ? "700 " : "400 ") + el.fontSize + "px " + FONT;
+      g.fillStyle = el.color; g.textBaseline = "alphabetic";
+      const left = el.x + (el.padL || 0), right = el.x + el.w - (el.padR || 0);
+      const lines = wrapLines(g, el.text, right - left);
+      lines.forEach((ln, i) => {
+        const base = el.y + el.padT + i * el.lineHeight + el.lineHeight / 2 + 0.345 * el.fontSize;
+        let x = left; g.textAlign = "left";
+        if (el.align === "center") { x = (left + right) / 2; g.textAlign = "center"; }
+        else if (el.align === "right") { x = right; g.textAlign = "right"; }
+        g.fillText(ln, x, base);
+      });
+    } else if (el.kind === "image") {
+      if (el.src) {
+        const im = imgCache[el.src] || (imgCache[el.src] = await loadImg(el.src).catch(() => null));
+        if (im) {
+          const s = Math.max(el.w / im.naturalWidth, el.h / im.naturalHeight), sw = el.w / s, sh = el.h / s;
+          g.drawImage(im, (im.naturalWidth - sw) / 2, (im.naturalHeight - sh) / 2, sw, sh, el.x, el.y, el.w, el.h);
+        }
+      } else if (shotImg) {
+        const o = el.srcRect || el.orig; g.drawImage(shotImg, o.x, o.y, o.w, o.h, el.x, el.y, el.w, el.h);
+      } else { g.fillStyle = "#dfe3ec"; g.fillRect(el.x, el.y, el.w, el.h); }
+    } else if (el.kind === "box") {
+      g.fillStyle = el.bg; roundRect(g, el.x, el.y, el.w, el.h, el.radius); g.fill();
+    }
+  }
+  return c;
+}
+
+function fileName() { return "ScreenCopy_" + (cap.id || Date.now()); }
+
+function download(url, name) { const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+
+async function exportPng() {
+  try {
+    const c = await renderCanvas(); const url = c.toDataURL("image/png");
+    if (hasBridge) Android.exportPng(url, fileName()); else { download(url, fileName() + ".png"); toast("Picture saved"); }
+  } catch (e) { toast("Export failed"); }
+}
+
+function buildHtml() {
+  const st = o => Object.entries(o).map(([k, v]) => k.replace(/[A-Z]/g, m => "-" + m.toLowerCase()) + ":" + v).join(";");
+  const parts = [];
+  const useShot = S.showShot && shotImg;
+  if (useShot) parts.push('<img class="bgshot" src="' + shotData + '" style="left:0;top:0;width:' + W + "px;height:" + H + 'px">');
+  for (const el of S.elements) if (needsPatch(el)) parts.push('<div style="' + st({ left: el.orig.x + "px", top: el.orig.y + "px", width: el.orig.w + "px", height: el.orig.h + "px", background: el.patchBg || el.bg }) + '"></div>');
+  for (const el of S.elements) {
+    if (el.deleted) continue;
+    const box = { left: el.x + "px", top: el.y + "px", width: el.w + "px", height: el.h + "px" };
+    if (el.kind === "text") {
+      const s = Object.assign(box, { fontSize: el.fontSize + "px", lineHeight: el.lineHeight + "px", fontWeight: el.bold ? 700 : 400,
+        fontStyle: el.italic ? "italic" : "normal", textAlign: el.align,
+        padding: Math.max(0, el.padT) + "px " + (el.padR || 0) + "px 0 " + (el.padL || 0) + "px" });
+      const lv = live(el);
+      s.color = lv ? el.color : "transparent";
+      s.background = lv && el.fillOn ? el.bg : "transparent";
+      const data = lv ? "" : ' data-c="' + el.color + '" data-bg="' + el.bg + '" data-pt="' + (el.padT < 0 ? el.padT : 0) + '"';
+      const inner = el.padT < 0 ? '<span style="position:relative;top:' + el.padT + 'px">' + esc(el.text) + "</span>" : esc(el.text);
+      parts.push('<div class="t" contenteditable="true"' + data + ' style="' + st(s) + '">' + inner + "</div>");
+    } else if (el.kind === "image") {
+      if (!live(el)) continue;
+      if (el.src) parts.push('<div style="' + st(Object.assign(box, { backgroundImage: "url(" + el.src + ")", backgroundSize: "cover", backgroundPosition: "center" })) + '"></div>');
+      else if (useShot || shotImg) {
+        const o = el.srcRect || el.orig, sx = el.w / o.w, sy = el.h / o.h;
+        parts.push('<div class="crop" style="' + st(Object.assign(box, { backgroundSize: (W * sx) + "px " + (H * sy) + "px", backgroundPosition: (-o.x * sx) + "px " + (-o.y * sy) + "px" })) + '"></div>');
+      }
+    } else if (el.kind === "box") {
+      parts.push('<div style="' + st(Object.assign(box, { background: el.bg, borderRadius: (el.radius || 0) + "px" })) + '"></div>');
+    }
+  }
+  const needCrop = shotImg && S.elements.some(e => e.kind === "image" && !e.deleted && !e.src && live(e));
+  return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    "<title>" + esc((cap.appName || "Screen") + " - editable copy") + "</title><style>" +
+    "body{margin:0;background:#e9ecf3;font-family:" + FONT + "}#w{overflow:hidden}#s{position:relative;width:" + W + "px;height:" + H + "px;transform-origin:0 0;overflow:hidden;background:#fff}" +
+    "#s>*{position:absolute;box-sizing:border-box}.t{white-space:pre-wrap;overflow-wrap:break-word;outline:none;caret-color:#3b5bdb}.t:focus{box-shadow:0 0 0 3px rgba(59,91,219,.6)}" +
+    ".crop{background-repeat:no-repeat" + (needCrop ? ";background-image:url(" + shotData + ")" : "") + "}" +
+    "</style></head><body><div id=\"w\"><div id=\"s\">" + parts.join("") + "</div></div><script>" +
+    "var s=document.getElementById('s'),w=document.getElementById('w');function f(){var k=Math.min(1,innerWidth/" + W + ");s.style.transform='scale('+k+')';w.style.height=(" + H + "*k)+'px'}f();addEventListener('resize',f);" +
+    "document.querySelectorAll('.t[data-c]').forEach(function(t){t.addEventListener('focus',function(){if(t.dataset.done)return;t.dataset.done=1;t.style.color=t.dataset.c;t.style.background=t.dataset.bg;});});" +
+    "<\/script></body></html>";
+}
+
+function exportHtml() {
+  try {
+    const html = buildHtml();
+    if (hasBridge) Android.exportHtml(html, fileName());
+    else { const u = URL.createObjectURL(new Blob([html], { type: "text/html" })); download(u, fileName() + ".html"); toast("Web page saved"); }
+  } catch (e) { toast("Export failed"); }
+}
+
+function copyAllText() {
+  const t = S.elements.filter(e => e.kind === "text" && !e.deleted && e.text)
+    .sort((a, b) => (Math.abs(a.y - b.y) < 8 ? a.x - b.x : a.y - b.y)).map(e => e.text).join("\n");
+  if (hasBridge) Android.copyText(t);
+  else if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => toast("Text copied"), () => toast("Couldn't copy"));
+}
+
+// ---------------------------------------------------------------- wiring
+$("#bUndo").addEventListener("click", undo);
+$("#bRedo").addEventListener("click", redo);
+$("#bBack").addEventListener("click", () => { window.flushSave(); if (hasBridge) Android.close(); });
+$("#bannerX").addEventListener("click", () => $("#banner").classList.remove("show"));
+$("#bExport").addEventListener("click", e => { e.stopPropagation(); $("#menu").classList.toggle("show"); });
+document.addEventListener("click", e => { if (!e.target.closest("#menu") && !e.target.closest("#bExport")) $("#menu").classList.remove("show"); });
+$("#menu").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; $("#menu").classList.remove("show");
+  const x = b.dataset.x;
+  if (x === "png") exportPng();
+  else if (x === "html") exportHtml();
+  else if (x === "text") copyAllText();
+  else if (x === "reset") { if (confirm("Undo every edit and go back to the original copy?")) change(() => { S.elements = fromCapture(); selId = null; }); }
+});
+
+boot();
+})();
+</script>
+</body>
+</html>

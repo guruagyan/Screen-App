@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ScreenCopy</string>
+    <string name="service_label">ScreenCopy floating button</string>
+    <string name="service_description">Shows a floating button over every app. When you tap it, ScreenCopy reads the text and layout of the screen you are looking at and takes a screenshot, so it can make an editable copy of that screen. Nothing is sent anywhere: captures stay on this phone until you export or share them.</string>
+</resources>
